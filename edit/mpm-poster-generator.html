@@ -99,6 +99,10 @@ details textarea{margin-top:8px;min-height:240px;font-family:ui-monospace,Menlo,
 <label class="wide">Genres (comma separated)<input id="gen" value="Animation, Adventure, Comedy, Fantasy"></label>
 <label class="wide">Footer line<input id="foot" value="Anime brings people together"></label>
 <label class="wide">Artwork image<input id="img" type="file" accept="image/*"></label>
+<label class="wide">Or paste an artwork image link<input id="imgurl" type="url" placeholder="https://example.com/backdrop.jpg"></label>
+<div class="wide"><button id="imgadd" type="button">Add image from link</button><p class="hint" id="umsg">Press Enter or the button. If the site blocks direct loading, it is fetched through a free image proxy.</p></div>
+<label>Black area opacity<input id="bkop" type="range" min="0.4" max="1" step="0.01" value="0.78"></label>
+<label>Black area blur<input id="bkbl" type="range" min="0" max="60" step="1" value="26"></label>
 <label>Zoom<input id="zoom" type="range" min="1" max="3" step="0.01" value="1"></label>
 <label>Move left / right<input id="px" type="range" min="-1" max="1" step="0.01" value="0"></label>
 <label>Move up / down<input id="py" type="range" min="-1" max="1" step="0.01" value="0"></label>
@@ -165,8 +169,15 @@ function draw(){
   ctx.clearRect(0,0,W,H);ctx.textBaseline='alphabetic';
   // base
   ctx.fillStyle='#08080a';ctx.fillRect(0,0,W,H);
-  if(art){ctx.save();ctx.globalAlpha=.22;ctx.filter='blur(40px)';cover(art,0,0,W,H,1.3,ox,oy);ctx.restore()}
-  let g=ctx.createLinearGradient(0,0,W*.6,0);g.addColorStop(0,'rgba(8,8,10,.92)');g.addColorStop(1,'rgba(8,8,10,.6)');
+  const bo=+$('bkop').value,bb=+$('bkbl').value;
+  if(art){
+    // frosted glass: blurred artwork showing through the black area
+    ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(975,0);ctx.lineTo(780,H);ctx.lineTo(0,H);ctx.closePath();ctx.clip();
+    if(bb>0)ctx.filter='blur('+bb+'px)';
+    cover(art,-80,-80,W+160,H+160,z*1.1,ox,oy);
+    ctx.restore();
+  }
+  let g=ctx.createLinearGradient(0,0,W*.6,0);g.addColorStop(0,'rgba(8,8,10,'+Math.min(1,bo+.08)+')');g.addColorStop(1,'rgba(8,8,10,'+Math.max(0,bo-.12)+')');
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   g=ctx.createRadialGradient(0,H,0,0,H,520);g.addColorStop(0,'rgba(229,9,20,.4)');g.addColorStop(1,'rgba(229,9,20,0)');
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
@@ -266,6 +277,22 @@ $('img').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
   const im=new Image();im.onload=()=>{art=im;draw()};im.src=URL.createObjectURL(f);
 });
+function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=rej;im.src=src})}
+async function addFromLink(){
+  const u=$('imgurl').value.trim(),m=$('umsg');
+  if(!/^https?:\/\//i.test(u)){m.textContent='Paste a full link starting with http:// or https://';return}
+  m.textContent='Loading image…';
+  let im=null;
+  try{im=await loadImg(u)}catch(e){
+    try{im=await loadImg('https://images.weserv.nl/?url='+encodeURIComponent(u))}catch(x){}
+  }
+  if(!im){m.textContent='Could not load that link. Make sure it points directly to an image (.jpg, .png, .webp), or upload the file instead.';return}
+  art=im;$('zoom').value=1;$('px').value=0;$('py').value=0;draw();
+  m.textContent='Image added.';
+}
+$('imgadd').addEventListener('click',addFromLink);
+$('imgurl').addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();addFromLink()}});
+$('imgurl').addEventListener('paste',()=>setTimeout(()=>{if(/^https?:\/\/\S+$/i.test($('imgurl').value.trim()))addFromLink()},0));
 $('dl').addEventListener('click',()=>{
   const a=document.createElement('a');
   a.download=($('title').value||'poster').replace(/[^\w]+/g,'-').toLowerCase()+'-mpm-poster.png';
