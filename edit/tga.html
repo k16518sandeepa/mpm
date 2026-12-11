@@ -1,0 +1,734 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Winner card maker</title>
+<meta name="claude:search" content="A browser tool that turns award winners into shareable image cards. Step one sets an awards-stage background, step two adds a winner photo that can pop out of its frame, step three fills in category, winner, game and nominees. Live canvas preview, saves PNG or a ZIP of all cards. Also called an awards announcement graphic generator or winners poster maker.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Manrope:wght@500;600;700;800&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* Layout: editor column in the order the card is built (background, winner image, text); sticky live preview beside it. */
+:root{
+  --bg:#0b0c10;
+  --panel:#14161c;
+  --panel-2:#1b1e26;
+  --line:#2a2e38;
+  --text:#eceae4;
+  --muted:#979ca8;
+  --accent:#e8b84a;
+  --accent-ink:#1a1405;
+  --danger:#ff7a6b;
+  --display:"Big Shoulders Display",Impact,"Arial Narrow",sans-serif;
+  --body:Manrope,"Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg);color:var(--text);font:14px/1.45 var(--body);
+  padding-block:20px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:1180px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:20px}
+h1{font:800 34px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:60ch}
+.app{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:24px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.preview{position:sticky;top:max(12px,env(safe-area-inset-top,0px));min-width:0}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .preview{position:static;order:-1}
+}
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+h2{font:700 12px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0;display:flex;gap:10px;align-items:center}
+h2 b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:12px;letter-spacing:0}
+label,.lbl{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:12px;color:var(--muted)}
+input[type=text],textarea,select{
+  width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;
+  padding:9px 10px;font:500 14px/1.4 var(--body);
+}
+select{width:auto;padding:9px 8px}
+textarea{resize:vertical;min-height:64px}
+input[type=text]:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,input[type=range]:focus-visible,input[type=file]:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{
+  font:700 13px/1 var(--body);color:var(--text);background:var(--panel-2);border:1px solid var(--line);
+  border-radius:6px;padding:10px 12px;cursor:pointer;
+}
+button:hover{border-color:var(--muted)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{color:var(--danger)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row.end{justify-content:space-between}
+.list{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto}
+.item{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;
+  background:transparent;border:1px solid transparent;padding:8px 10px;
+}
+.item:hover{background:var(--panel-2)}
+.item[aria-current=true]{background:var(--panel-2);border-color:var(--accent)}
+.item b{font-size:13px;color:var(--text)}
+.item span{font-size:12px;color:var(--muted);font-weight:500}
+.hint{margin:0;font-size:12px;color:var(--muted)}
+details summary{cursor:pointer;font-weight:700;font-size:12px;color:var(--muted);padding:4px 0}
+details[open] summary{margin-bottom:8px}
+details > label{margin-bottom:8px}
+.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-weight:600}
+.check input{width:16px;height:16px;accent-color:var(--accent)}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:12px}
+.canvas-box{display:flex;justify-content:center;background:#0f1015;border-radius:6px;padding:10px}
+canvas{display:block;max-width:100%;height:auto;max-height:72vh;width:auto;border-radius:3px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+@media (max-width:860px){canvas{max-height:60vh}}
+.status{min-height:18px;font-size:12px;color:var(--muted)}
+#fallback{display:none;flex-direction:column;gap:8px}
+#fallback.on{display:flex}
+#fallback img{max-width:100%;border-radius:6px}
+input[type=file]{font:500 12px var(--body);color:var(--muted);max-width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.counter{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+.fmt{flex-direction:row;align-items:center;gap:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Winner card maker</h1>
+    <p>Build each card in three steps: background, winner image, text. Then save one PNG or every card in a ZIP.</p>
+  </header>
+
+  <div class="app">
+    <div class="col">
+      <section class="card" aria-labelledby="h-list">
+        <div class="row end"><h2 id="h-list">Winners</h2><span class="counter" id="count"></span></div>
+        <div class="list" id="list" role="list"></div>
+        <div class="row">
+          <button type="button" id="add">Add winner</button>
+          <button type="button" id="dup">Duplicate</button>
+          <button type="button" id="del" class="danger">Delete</button>
+        </div>
+        <p class="hint">The starter entries are placeholders. Replace them with the real results.</p>
+        <details>
+          <summary>Add many at once</summary>
+          <label for="b-text">One winner per line: Category | Winner | Game or studio | Nominee; Nominee
+            <textarea id="b-text" placeholder="Best Indie Game | Winner name | Studio name | Nominee A; Nominee B"></textarea>
+          </label>
+          <button type="button" id="bulk">Add lines as winners</button>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="h-bg">
+        <h2 id="h-bg"><b>1</b> Game Awards background</h2>
+        <div class="lbl">Background image (used on every card)
+          <input type="file" id="bg-file" accept="image/png,image/jpeg,image/webp">
+        </div>
+        <label for="bg-dim">Darken <span class="counter" id="bgdimv"></span>
+          <input type="range" id="bg-dim" min="0" max="90" step="1">
+        </label>
+        <div class="row"><button type="button" id="bg-clear">Use built-in stage</button></div>
+        <p class="hint">Without an upload, cards use a built-in dark stage with gold light beams. Upload your own Game Awards background to use that look instead.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-photo">
+        <h2 id="h-photo"><b>2</b> Winner image</h2>
+        <div class="lbl">Photo or cutout for the selected winner
+          <input type="file" id="p-file" accept="image/png,image/jpeg,image/webp">
+        </div>
+        <label class="check" for="p-pop"><input type="checkbox" id="p-pop"> Pop out of the frame (best with a transparent PNG cutout)</label>
+        <label for="p-zoom">Size <span class="counter" id="pzv"></span>
+          <input type="range" id="p-zoom" min="50" max="220" step="1">
+        </label>
+        <label for="p-x">Move left or right <span class="counter" id="pxv"></span>
+          <input type="range" id="p-x" min="-50" max="50" step="1">
+        </label>
+        <label for="p-y">Move up or down <span class="counter" id="pyv"></span>
+          <input type="range" id="p-y" min="-50" max="50" step="1">
+        </label>
+        <div class="row"><button type="button" id="p-clear">Remove winner image</button></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-text">
+        <h2 id="h-text"><b>3</b> Text</h2>
+        <label for="f-cat">Category
+          <input type="text" id="f-cat" list="cats" autocomplete="off">
+        </label>
+        <datalist id="cats"></datalist>
+        <label for="f-win">Winner
+          <input type="text" id="f-win" autocomplete="off">
+        </label>
+        <label for="f-game">Game or studio (optional)
+          <input type="text" id="f-game" autocomplete="off">
+        </label>
+        <label for="f-noms">Other nominees (separate with ; or new lines)
+          <textarea id="f-noms"></textarea>
+        </label>
+        <label class="check" for="s-noms"><input type="checkbox" id="s-noms"> Show other nominees on the card</label>
+        <label for="s-event">Top line
+          <input type="text" id="s-event" autocomplete="off">
+        </label>
+        <label for="s-foot">Footer (your community or handle)
+          <input type="text" id="s-foot" autocomplete="off">
+        </label>
+      </section>
+    </div>
+
+    <div class="col preview">
+      <div class="stage">
+        <div class="canvas-box"><canvas id="cv" width="1080" height="1350" aria-label="Winner card preview"></canvas></div>
+        <div class="row end">
+          <div class="row">
+            <button type="button" id="prev" aria-label="Previous winner">Previous</button>
+            <button type="button" id="next" aria-label="Next winner">Next</button>
+            <label class="fmt" for="size">Format
+              <select id="size"></select>
+            </label>
+          </div>
+          <div class="row">
+            <button type="button" id="dl" class="primary">Save this card (PNG)</button>
+            <button type="button" id="dlall">Save all (ZIP)</button>
+          </div>
+        </div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+        <div id="fallback">
+          <p class="hint">Saving files is not available in this view. Press and hold, or right-click, the image to save it.</p>
+          <img id="fbimg" alt="Rendered winner card">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var DISP='"Big Shoulders Display",Impact,"Arial Narrow",sans-serif';
+var BODY='Manrope,"Segoe UI",system-ui,sans-serif';
+var AC="#e8b84a",HI="#fff1c2",INK="#05060a";
+
+var SIZES={
+  portrait:{w:1080,h:1350,label:"Portrait 4:5 (1080×1350)"},
+  square:{w:1080,h:1080,label:"Square 1:1 (1080×1080)"},
+  story:{w:1080,h:1920,label:"Story 9:16 (1080×1920)"},
+  wide:{w:1920,h:1080,label:"Wide 16:9 (1920×1080)"}
+};
+var CATS=["Game of the Year","Best Game Direction","Best Narrative","Best Art Direction","Best Score and Music","Best Audio Design","Best Performance","Games for Impact","Best Ongoing Game","Best Community Support","Best Independent Game","Best Debut Indie Game","Best Mobile Game","Best VR/AR Game","Best Action Game","Best Action/Adventure Game","Best RPG","Best Fighting Game","Best Family Game","Best Sim/Strategy Game","Best Sports/Racing Game","Best Multiplayer Game","Best Adaptation","Most Anticipated Game","Content Creator of the Year","Best Esports Game","Best Esports Athlete","Best Esports Team"];
+
+var uid=0;
+function newItem(o){
+  o=o||{};
+  return {id:++uid,category:o.category||"",winner:o.winner||"",game:o.game||"",nominees:o.nominees||"",
+    photo:null,popout:o.popout!==false,zoom:o.zoom==null?100:o.zoom,ox:o.ox||0,oy:o.oy||0};
+}
+var state={
+  items:[
+    newItem({category:"Game of the Year",winner:"Winner name",game:"Studio name",nominees:"Nominee one; Nominee two; Nominee three; Nominee four; Nominee five"}),
+    newItem({category:"Best Independent Game",winner:"Winner name",game:"Studio name",nominees:"Nominee one; Nominee two; Nominee three"}),
+    newItem({category:"Content Creator of the Year",winner:"Creator name",game:"",nominees:"Nominee one; Nominee two; Nominee three"})
+  ],
+  sel:0,size:"portrait",event:"Game Awards 2026",footer:"Motion Picture Mafia",showNoms:true,
+  bg:null,bgDim:35
+};
+
+/* ---------- persistence (per-viewer convenience only) ---------- */
+function save(){
+  try{
+    localStorage.setItem("wcm-v2",JSON.stringify({
+      items:state.items.map(function(i){return {category:i.category,winner:i.winner,game:i.game,nominees:i.nominees,popout:i.popout,zoom:i.zoom,ox:i.ox,oy:i.oy}}),
+      sel:state.sel,size:state.size,event:state.event,footer:state.footer,showNoms:state.showNoms,bgDim:state.bgDim
+    }));
+  }catch(e){}
+}
+function load(){
+  try{
+    var s=JSON.parse(localStorage.getItem("wcm-v2")||"null");
+    if(!s||!Array.isArray(s.items)||!s.items.length)return;
+    state.items=s.items.map(function(i){return newItem(i)});
+    state.sel=Math.min(Math.max(0,s.sel|0),state.items.length-1);
+    if(SIZES[s.size])state.size=s.size;
+    if(typeof s.event==="string")state.event=s.event;
+    if(typeof s.footer==="string")state.footer=s.footer;
+    if(typeof s.showNoms==="boolean")state.showNoms=s.showNoms;
+    if(typeof s.bgDim==="number")state.bgDim=s.bgDim;
+  }catch(e){}
+}
+
+/* ---------- drawing helpers ---------- */
+function hexA(hex,a){
+  var n=parseInt(hex.slice(1),16);
+  return "rgba("+(n>>16&255)+","+(n>>8&255)+","+(n&255)+","+a+")";
+}
+function setT(ctx,font,color,ls,align,base){
+  ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align||"center";ctx.textBaseline=base||"top";
+  if("letterSpacing" in ctx)ctx.letterSpacing=(ls||0)+"px";
+}
+function wrap(ctx,text,maxW){
+  var words=text.split(/\s+/).filter(Boolean),lines=[],cur="";
+  words.forEach(function(w){
+    var t=cur?cur+" "+w:w;
+    if(!cur||ctx.measureText(t).width<=maxW)cur=t;else{lines.push(cur);cur=w}
+  });
+  if(cur)lines.push(cur);
+  return lines;
+}
+function fit(ctx,text,fontFn,ls,startPx,minPx,maxW,maxLines){
+  for(var s=Math.round(startPx);s>=minPx;s-=2){
+    setT(ctx,fontFn(s),"#fff",ls);
+    var L=wrap(ctx,text,maxW);
+    if(L.length<=maxLines&&L.every(function(l){return ctx.measureText(l).width<=maxW}))return {size:s,lines:L};
+  }
+  setT(ctx,fontFn(minPx),"#fff",ls);
+  return {size:minPx,lines:wrap(ctx,text,maxW).slice(0,maxLines)};
+}
+function rr(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function parseNoms(s){
+  return (s||"").split(/[;\n]/).map(function(x){return x.trim()}).filter(Boolean);
+}
+function rng(seed){
+  return function(){
+    seed|=0;seed=seed+0x6D2B79F5|0;
+    var t=Math.imul(seed^seed>>>15,1|seed);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+/* Built-in stage backdrop: dark hall, gold and cool light beams, floor glow, bokeh. */
+function stageBg(ctx,W,H,u){
+  var g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,"#04050a");g.addColorStop(.55,"#0a0d18");g.addColorStop(1,"#16110a");
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.save();
+  ctx.globalCompositeOperation="lighter";
+  var n=7,i;
+  for(i=0;i<n;i++){
+    var ox=W*(.08+.84*i/(n-1)),oy=-30*u;
+    var tx=W/2+(i-(n-1)/2)*W*.13,ty=H*.92;
+    var hw=(60+(i%3)*26)*u;
+    var warm=i%2===0;
+    var bg=ctx.createLinearGradient(ox,oy,tx,ty);
+    bg.addColorStop(0,warm?"rgba(255,206,110,.30)":"rgba(150,190,255,.20)");
+    bg.addColorStop(.6,warm?"rgba(255,206,110,.08)":"rgba(150,190,255,.05)");
+    bg.addColorStop(1,"rgba(255,206,110,0)");
+    ctx.fillStyle=bg;
+    ctx.beginPath();ctx.moveTo(ox-12*u,oy);ctx.lineTo(ox+12*u,oy);ctx.lineTo(tx+hw,ty);ctx.lineTo(tx-hw,ty);ctx.closePath();ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(W/2,H*.7);ctx.scale(1,.32);
+  var fl=ctx.createRadialGradient(0,0,0,0,0,W*.8);
+  fl.addColorStop(0,"rgba(232,184,74,.38)");fl.addColorStop(1,"rgba(232,184,74,0)");
+  ctx.fillStyle=fl;ctx.beginPath();ctx.arc(0,0,W*.8,0,6.2832);ctx.fill();
+  ctx.restore();
+  var r=rng(2026);
+  for(i=0;i<70;i++){
+    var x=r()*W,y=r()*H,rad=(2+r()*7)*u,a=.06+r()*.26;
+    var bk=ctx.createRadialGradient(x,y,0,x,y,rad*2);
+    bk.addColorStop(0,r()>.35?"rgba(255,214,130,"+a+")":"rgba(190,215,255,"+a+")");
+    bk.addColorStop(1,"rgba(255,214,130,0)");
+    ctx.fillStyle=bk;ctx.beginPath();ctx.arc(x,y,rad*2,0,6.2832);ctx.fill();
+  }
+  ctx.restore();
+}
+function vignette(ctx,W,H,a){
+  var v=ctx.createRadialGradient(W/2,H*.48,Math.min(W,H)*.25,W/2,H*.48,Math.max(W,H)*.75);
+  v.addColorStop(0,"rgba(0,0,0,0)");v.addColorStop(1,"rgba(0,0,0,"+a+")");
+  ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+}
+function emblem(ctx,cx,cy,R,u){
+  ctx.save();
+  ctx.globalAlpha=.55;
+  ctx.strokeStyle=hexA(AC,.7);ctx.lineWidth=3*u;
+  ctx.beginPath();ctx.arc(cx,cy,R,0,6.2832);ctx.stroke();
+  ctx.beginPath();
+  for(var i=0;i<16;i++){
+    var r=i%2?R*.4:R*.86,a=-Math.PI/2+i*Math.PI/8;
+    var x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
+    if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+  }
+  ctx.closePath();
+  var f=ctx.createLinearGradient(cx,cy-R,cx,cy+R);
+  f.addColorStop(0,HI);f.addColorStop(1,AC);
+  ctx.fillStyle=f;ctx.fill();
+  ctx.restore();
+}
+
+/* Winner image frame. With pop-out the subject rises above the top edge of the frame. */
+function drawPhoto(ctx,item,box,u){
+  var r=22*u,cx=box.x+box.w/2;
+  ctx.save();
+  ctx.shadowColor=hexA(AC,.4);ctx.shadowBlur=70*u;
+  rr(ctx,box.x,box.y,box.w,box.h,r);
+  var pg=ctx.createLinearGradient(0,box.y,0,box.y+box.h);
+  pg.addColorStop(0,"rgba(34,28,18,.92)");pg.addColorStop(1,"rgba(8,9,15,.94)");
+  ctx.fillStyle=pg;ctx.fill();
+  ctx.restore();
+  ctx.save();
+  rr(ctx,box.x,box.y,box.w,box.h,r);ctx.clip();
+  var sp=ctx.createRadialGradient(cx,box.y+box.h*.5,0,cx,box.y+box.h*.5,box.w*.8);
+  sp.addColorStop(0,hexA(AC,.4));sp.addColorStop(1,hexA(AC,0));
+  ctx.fillStyle=sp;ctx.fillRect(box.x,box.y,box.w,box.h);
+  ctx.restore();
+  function border(){
+    rr(ctx,box.x,box.y,box.w,box.h,r);
+    ctx.strokeStyle=AC;ctx.lineWidth=4*u;ctx.stroke();
+  }
+  var im=item.photo;
+  if(!im){
+    emblem(ctx,cx,box.y+box.h/2,Math.min(box.w,box.h)*.22,u);
+    border();
+  }else if(item.popout){
+    border();
+    var z=item.zoom/100,ih=box.h*1.16*z,s=ih/im.height,iw=im.width*s;
+    var x=cx-iw/2+item.ox/100*box.w,y=box.y+box.h-ih-item.oy/100*box.h;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x-40*u,box.y-box.h*.18,box.w+80*u,box.h*1.18-3*u);
+    ctx.clip();
+    ctx.shadowColor="rgba(0,0,0,.55)";ctx.shadowBlur=40*u;ctx.shadowOffsetY=10*u;
+    ctx.drawImage(im,x,y,iw,ih);
+    ctx.restore();
+  }else{
+    ctx.save();
+    rr(ctx,box.x,box.y,box.w,box.h,r);ctx.clip();
+    var sc=Math.max(box.w/im.width,box.h/im.height)*item.zoom/100,dw=im.width*sc,dh=im.height*sc;
+    ctx.drawImage(im,cx-dw/2+item.ox/100*box.w,box.y+box.h/2-dh/2-item.oy/100*box.h,dw,dh);
+    ctx.restore();
+    border();
+  }
+}
+
+function layoutText(ctx,item,u,maxW,k,cx){
+  var U=u*k,B=[];
+  B.push({h:54*U,gap:30*U,draw:function(y){
+    setT(ctx,"800 "+(28*U)+"px "+DISP,HI,10*U,"center","middle");
+    var w=ctx.measureText("WINNER").width,pw=w+64*U;
+    rr(ctx,cx-pw/2,y,pw,54*U,27*U);
+    ctx.fillStyle=hexA(AC,.16);ctx.fill();
+    ctx.strokeStyle=hexA(AC,.8);ctx.lineWidth=2*U;ctx.stroke();
+    setT(ctx,"800 "+(28*U)+"px "+DISP,HI,10*U,"center","middle");
+    ctx.fillText("WINNER",cx+5*U,y+28*U);
+  }});
+  var cat=(item.category||"Category name").toUpperCase();
+  var fc=fit(ctx,cat,function(s){return "800 "+s+"px "+DISP},2*U,60*U,32*U,maxW,2);
+  B.push({h:fc.lines.length*fc.size*1.08,gap:22*U,draw:function(y){
+    setT(ctx,"800 "+fc.size+"px "+DISP,AC,2*U,"center","top");
+    fc.lines.forEach(function(l,i){ctx.fillText(l,cx+U,y+i*fc.size*1.08)});
+  }});
+  B.push({h:4*U,gap:26*U,draw:function(y){
+    ctx.fillStyle=AC;ctx.fillRect(cx-60*U,y,120*U,4*U);
+  }});
+  var win=(item.winner||"Winner name").toUpperCase();
+  var fw=fit(ctx,win,function(s){return "900 "+s+"px "+DISP},U,150*U,56*U,maxW,3);
+  var game=(item.game||"").trim();
+  B.push({h:fw.lines.length*fw.size*.98,gap:game?20*U:0,draw:function(y){
+    setT(ctx,"900 "+fw.size+"px "+DISP,"#ffffff",U,"center","top");
+    ctx.save();ctx.shadowColor=hexA(AC,.4);ctx.shadowBlur=40*U;
+    fw.lines.forEach(function(l,i){ctx.fillText(l,cx+U/2,y+i*fw.size*.98)});
+    ctx.restore();
+  }});
+  if(game){
+    var fg=fit(ctx,game,function(s){return "700 "+s+"px "+BODY},U,38*U,22*U,maxW,2);
+    B.push({h:fg.lines.length*fg.size*1.25,gap:0,draw:function(y){
+      setT(ctx,"700 "+fg.size+"px "+BODY,"rgba(255,255,255,.82)",U,"center","top");
+      fg.lines.forEach(function(l,i){ctx.fillText(l,cx+U/2,y+i*fg.size*1.25)});
+    }});
+  }
+  return B;
+}
+function stackH(B){
+  return B.reduce(function(a,b){return a+b.h+b.gap},0)-(B.length?B[B.length-1].gap:0);
+}
+
+function render(cv,item){
+  var S=SIZES[state.size],W=S.w,H=S.h;
+  cv.width=W;cv.height=H;
+  var ctx=cv.getContext("2d"),u=Math.min(W,H)/1080,wide=W>H;
+
+  /* 1. background */
+  if(state.bg){
+    var im=state.bg,sc=Math.max(W/im.width,H/im.height),dw=im.width*sc,dh=im.height*sc;
+    ctx.fillStyle=INK;ctx.fillRect(0,0,W,H);
+    ctx.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);
+    ctx.fillStyle="rgba(5,6,10,"+(state.bgDim/100)+")";ctx.fillRect(0,0,W,H);
+  }else{
+    stageBg(ctx,W,H,u);
+  }
+  vignette(ctx,W,H,state.bg?.35:.6);
+
+  /* regions */
+  var box,cx,maxW,textTop,bottomBase,evY;
+  if(wide){
+    box={x:110*u,y:110*u,w:800*u,h:H-220*u};
+    var colX0=970*u,colX1=W-110*u;
+    cx=(colX0+colX1)/2;maxW=colX1-colX0-70*u;
+    textTop=190*u;bottomBase=H-120*u;evY=120*u;
+    rr(ctx,colX0,80*u,colX1-colX0,H-160*u,22*u);
+    ctx.fillStyle="rgba(5,6,10,.55)";ctx.fill();
+    ctx.strokeStyle=hexA(AC,.3);ctx.lineWidth=2*u;ctx.stroke();
+  }else{
+    var bh=state.size==="story"?.42:state.size==="square"?.40:.45;
+    box={x:W*.13,y:150*u,w:W*.74,h:H*bh};
+    cx=W/2;maxW=W-170*u;
+    textTop=box.y+box.h+44*u;bottomBase=H-84*u;evY=92*u;
+    var bandTop=box.y+box.h-140*u;
+    var band=ctx.createLinearGradient(0,bandTop,0,H);
+    band.addColorStop(0,"rgba(5,6,10,0)");band.addColorStop(.35,"rgba(5,6,10,.7)");band.addColorStop(1,"rgba(5,6,10,.92)");
+    ctx.fillStyle=band;ctx.fillRect(0,bandTop,W,H-bandTop);
+  }
+
+  /* 2. winner image */
+  drawPhoto(ctx,item,box,u);
+
+  /* top line */
+  var ev=(state.event||"").toUpperCase().trim();
+  if(ev){
+    setT(ctx,"700 "+(26*u)+"px "+BODY,AC,8*u,"center","middle");
+    ctx.fillText(ev,cx+4*u,evY);
+    var ew=ctx.measureText(ev).width,ll=Math.min(90*u,(maxW-ew)/2-30*u);
+    if(ll>10){
+      ctx.fillStyle=hexA(AC,.55);
+      ctx.fillRect(cx-ew/2-24*u-ll,evY-1*u,ll,2*u);
+      ctx.fillRect(cx+ew/2+24*u,evY-1*u,ll,2*u);
+    }
+  }
+
+  /* 3. text section */
+  var footer=(state.footer||"").trim().toUpperCase();
+  var footY=bottomBase-(footer?24*u:0);
+  if(footer){
+    setT(ctx,"600 "+(22*u)+"px "+BODY,"rgba(255,255,255,.55)",5*u,"center","top");
+    ctx.fillText(footer,cx+2.5*u,footY);
+  }
+  var noms=state.showNoms?parseNoms(item.nominees):[];
+  var bottom=footer?footY:bottomBase;
+  if(noms.length){
+    setT(ctx,"600 "+(24*u)+"px "+BODY,"#fff",0,"center","top");
+    var nl=wrap(ctx,noms.join("   ·   "),maxW).slice(0,3);
+    var nh=22*u+12*u+nl.length*34*u,ny=bottom-30*u-nh;
+    setT(ctx,"800 "+(19*u)+"px "+BODY,AC,8*u,"center","top");
+    ctx.fillText("ALSO NOMINATED",cx+4*u,ny);
+    setT(ctx,"600 "+(24*u)+"px "+BODY,"rgba(255,255,255,.7)",0,"center","top");
+    nl.forEach(function(l,i){ctx.fillText(l,cx,ny+34*u+i*34*u)});
+    bottom=ny;
+  }
+  var regionH=bottom-26*u-textTop;
+  var B=layoutText(ctx,item,u,maxW,1,cx),total=stackH(B);
+  if(total>regionH){
+    var k=Math.max(.45,regionH/total);
+    B=layoutText(ctx,item,u,maxW,k,cx);total=stackH(B);
+  }
+  var y=textTop+Math.max(0,(regionH-total)/2);
+  B.forEach(function(b){b.draw(y);y+=b.h+b.gap});
+}
+
+/* ---------- UI ---------- */
+function cur(){return state.items[state.sel]||newItem()}
+var raf=0;
+function draw(){
+  cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(function(){render($("cv"),cur())});
+}
+function renderList(){
+  var list=$("list");list.textContent="";
+  state.items.forEach(function(it,i){
+    var b=document.createElement("button");
+    b.type="button";b.className="item";b.setAttribute("role","listitem");
+    if(i===state.sel)b.setAttribute("aria-current","true");
+    var t=document.createElement("b");t.textContent=(i+1)+". "+(it.category||"Untitled category");
+    var s=document.createElement("span");s.textContent=it.winner||"No winner yet";
+    b.appendChild(t);b.appendChild(s);
+    b.addEventListener("click",function(){select(i)});
+    list.appendChild(b);
+  });
+  $("count").textContent=state.items.length+(state.items.length===1?" card":" cards");
+  $("del").disabled=state.items.length<2;
+  $("prev").disabled=state.sel<1;
+  $("next").disabled=state.sel>=state.items.length-1;
+}
+function fillEditor(){
+  var it=cur();
+  $("f-cat").value=it.category;$("f-win").value=it.winner;$("f-game").value=it.game;$("f-noms").value=it.nominees;
+  $("p-pop").checked=it.popout;
+  $("p-zoom").value=it.zoom;$("p-x").value=it.ox;$("p-y").value=it.oy;
+  $("pzv").textContent=it.zoom+"%";$("pxv").textContent=it.ox;$("pyv").textContent=it.oy;
+  $("p-file").value="";$("p-clear").disabled=!it.photo;
+}
+function select(i){
+  state.sel=Math.max(0,Math.min(state.items.length-1,i));
+  renderList();fillEditor();draw();save();
+}
+function bind(id,key){
+  $(id).addEventListener("input",function(){
+    cur()[key]=this.value;
+    renderList();draw();save();
+  });
+}
+function status(m){$("status").textContent=m||""}
+
+function loadImage(file,cb){
+  var url=URL.createObjectURL(file),im=new Image();
+  im.onload=function(){cb(im)};
+  im.onerror=function(){status("That image could not be read. Try a PNG or JPEG.")};
+  im.src=url;
+}
+/* A cutout has transparent pixels in its top corners. */
+function looksLikeCutout(im){
+  try{
+    var c=document.createElement("canvas");c.width=c.height=40;
+    var x=c.getContext("2d");x.drawImage(im,0,0,40,40);
+    var a=x.getImageData(0,0,1,1).data[3],b=x.getImageData(39,0,1,1).data[3];
+    return a<20&&b<20;
+  }catch(e){return false}
+}
+
+function slug(s){
+  return (s||"card").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48)||"card";
+}
+function toBlob(cv){return new Promise(function(r){cv.toBlob(r,"image/png")})}
+var downloadsP=(window.claude&&window.claude.use)?window.claude.use("downloads").catch(function(){return null}):Promise.resolve(null);
+
+async function saveFile(name,blob){
+  var dl=await downloadsP;
+  if(!dl){return false}
+  await dl.save({filename:name,data:blob});
+  return true;
+}
+function showFallback(blob){
+  $("fbimg").src=URL.createObjectURL(blob);$("fallback").classList.add("on");
+}
+function errMsg(e){
+  if(e&&e.code==="declined")return "Save cancelled.";
+  if(e&&e.code==="host_unavailable")return "This app cannot save files. Open the page in a browser to save.";
+  return (e&&e.message)||"Could not save the file.";
+}
+
+$("dl").addEventListener("click",async function(){
+  status("");
+  try{
+    render($("cv"),cur());
+    var blob=await toBlob($("cv"));
+    var name=String(state.sel+1).padStart(2,"0")+"-"+slug(cur().category)+"-"+state.size+".png";
+    var ok=await saveFile(name,blob);
+    if(ok)status("Saved "+name);
+    else{showFallback(blob);status("")}
+  }catch(e){status(errMsg(e))}
+});
+$("dlall").addEventListener("click",async function(){
+  var btn=this;btn.disabled=true;status("");
+  try{
+    if(!(await downloadsP)){status("Saving files is not available in this view. Use Save this card for each image instead.");return}
+    if(typeof JSZip==="undefined"){status("The ZIP library did not load. Save the cards one at a time.");return}
+    var zip=new JSZip(),tmp=document.createElement("canvas");
+    for(var i=0;i<state.items.length;i++){
+      status("Rendering "+(i+1)+" of "+state.items.length+"…");
+      render(tmp,state.items[i]);
+      var b=await toBlob(tmp);
+      zip.file(String(i+1).padStart(2,"0")+"-"+slug(state.items[i].category)+".png",b);
+    }
+    status("Packing ZIP…");
+    var zb=await zip.generateAsync({type:"blob"});
+    await saveFile("winner-cards-"+state.size+".zip",zb);
+    status("Saved winner-cards-"+state.size+".zip");
+  }catch(e){status(errMsg(e))}
+  finally{btn.disabled=false;render($("cv"),cur())}
+});
+
+$("add").addEventListener("click",function(){
+  state.items.push(newItem());select(state.items.length-1);$("f-cat").focus();
+});
+$("dup").addEventListener("click",function(){
+  var c=cur(),n=newItem({category:c.category,winner:c.winner,game:c.game,nominees:c.nominees,popout:c.popout,zoom:c.zoom,ox:c.ox,oy:c.oy});
+  n.photo=c.photo;
+  state.items.splice(state.sel+1,0,n);select(state.sel+1);
+});
+$("del").addEventListener("click",function(){
+  if(state.items.length<2)return;
+  state.items.splice(state.sel,1);select(Math.min(state.sel,state.items.length-1));
+});
+$("prev").addEventListener("click",function(){select(state.sel-1)});
+$("next").addEventListener("click",function(){select(state.sel+1)});
+
+/* step 1: background */
+$("bg-file").addEventListener("change",function(){
+  var f=this.files&&this.files[0];if(!f)return;
+  loadImage(f,function(im){state.bg=im;$("bg-clear").disabled=false;draw()});
+});
+$("bg-clear").addEventListener("click",function(){
+  state.bg=null;$("bg-file").value="";this.disabled=true;draw();
+});
+$("bg-dim").addEventListener("input",function(){
+  state.bgDim=+this.value;$("bgdimv").textContent=this.value+"%";draw();save();
+});
+
+/* step 2: winner image */
+$("p-file").addEventListener("change",function(){
+  var f=this.files&&this.files[0];if(!f)return;
+  var it=cur();
+  loadImage(f,function(im){
+    it.photo=im;it.popout=looksLikeCutout(im);
+    it.zoom=100;it.ox=0;it.oy=0;
+    if(it===cur())fillEditor();
+    draw();save();
+  });
+});
+$("p-clear").addEventListener("click",function(){
+  var it=cur();it.photo=null;$("p-file").value="";this.disabled=true;draw();
+});
+$("p-pop").addEventListener("change",function(){cur().popout=this.checked;draw();save()});
+function rng3(id,key,out,suffix){
+  $(id).addEventListener("input",function(){
+    cur()[key]=+this.value;$(out).textContent=this.value+(suffix||"");draw();save();
+  });
+}
+rng3("p-zoom","zoom","pzv","%");rng3("p-x","ox","pxv");rng3("p-y","oy","pyv");
+
+/* step 3: text */
+bind("f-cat","category");bind("f-win","winner");bind("f-game","game");bind("f-noms","nominees");
+$("s-event").addEventListener("input",function(){state.event=this.value;draw();save()});
+$("s-foot").addEventListener("input",function(){state.footer=this.value;draw();save()});
+$("s-noms").addEventListener("change",function(){state.showNoms=this.checked;draw();save()});
+$("size").addEventListener("change",function(){state.size=this.value;draw();save()});
+
+$("bulk").addEventListener("click",function(){
+  var lines=$("b-text").value.split("\n").map(function(l){return l.trim()}).filter(Boolean);
+  if(!lines.length){status("Paste at least one line first.");return}
+  var first=state.items.length;
+  lines.forEach(function(l){
+    var p=l.split("|").map(function(s){return s.trim()});
+    state.items.push(newItem({category:p[0],winner:p[1],game:p[2],nominees:p[3]}));
+  });
+  $("b-text").value="";
+  select(first);status("Added "+lines.length+(lines.length===1?" card.":" cards."));
+});
+
+function buildControls(){
+  var sel=$("size");
+  Object.keys(SIZES).forEach(function(k){
+    var o=document.createElement("option");o.value=k;o.textContent=SIZES[k].label;
+    if(k===state.size)o.selected=true;sel.appendChild(o);
+  });
+  var dl=$("cats");
+  CATS.forEach(function(c){var o=document.createElement("option");o.value=c;dl.appendChild(o)});
+  $("s-event").value=state.event;$("s-foot").value=state.footer;$("s-noms").checked=state.showNoms;
+  $("bg-dim").value=state.bgDim;$("bgdimv").textContent=state.bgDim+"%";$("bg-clear").disabled=true;
+}
+
+load();
+buildControls();
+renderList();fillEditor();draw();
+if(document.fonts&&document.fonts.load){
+  Promise.all([
+    document.fonts.load('900 80px "Big Shoulders Display"'),
+    document.fonts.load('800 80px "Big Shoulders Display"'),
+    document.fonts.load('700 30px Manrope'),
+    document.fonts.load('600 30px Manrope'),
+    document.fonts.load('800 30px Manrope')
+  ]).then(draw).catch(function(){});
+}
+})();
+</script>
+
+</body></html>
