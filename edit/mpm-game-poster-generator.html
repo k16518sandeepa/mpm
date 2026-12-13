@@ -76,11 +76,11 @@ details textarea{margin-top:8px;min-height:300px;font-family:ui-monospace,Menlo,
 <canvas id="c2" width="1250" height="1000" role="img" aria-label="System requirements card preview" hidden></canvas>
 <div class="views"><button id="v1" class="on" type="button">Poster</button><button id="v2" type="button">Specs card</button><button class="primary" id="dl" type="button">Download poster PNG</button></div>
 
-<div class="tabs"><button id="tm" class="on" type="button">Manual</button><button id="ta" type="button">Auto (RAWG)</button></div>
+<div class="tabs"><button id="tm" class="on" type="button">Manual</button><button id="ta" type="button">Auto (Steam / GOG / RAWG)</button></div>
 <div class="panel" id="auto" hidden>
 <div class="grid">
-<label>Source<select id="src"><option value="steam">Steam (no key needed)</option><option value="rawg">RAWG (needs a key)</option></select></label>
-<label class="wide">Steam link, app ID, or game name<input id="q" placeholder="https://store.steampowered.com/app/… or a name"></label>
+<label>Source<select id="src"><option value="steam">Steam (no key needed)</option><option value="gog">GOG (no key needed)</option><option value="rawg">RAWG (needs a key)</option></select></label>
+<label class="wide">Steam or GOG link, Steam app ID, or game name<input id="q" placeholder="Steam link, https://www.gog.com/en/game/… or a name"></label>
 <label class="wide" id="keyrow" hidden>RAWG API key<input id="key" type="password" placeholder="Paste once. It is saved in this browser."></label>
 </div>
 <div class="row"><button class="primary" id="go" type="button">Load game</button></div>
@@ -88,16 +88,20 @@ details textarea{margin-top:8px;min-height:300px;font-family:ui-monospace,Menlo,
 <div id="bds" class="res"></div>
 <p class="hint" id="st"></p>
 <div id="paste" hidden>
-<p class="hint">Steam could not be reached automatically. Open <a id="plink" href="#" target="_blank" rel="noopener">this Steam data page</a>, select all the text on it, copy it, and paste it below.</p>
-<textarea id="pdata" class="nd" spellcheck="false" placeholder="Paste the Steam data here"></textarea>
+<p class="hint"><span id="pwho">Steam</span> could not be reached automatically. Open <a id="plink" href="#" target="_blank" rel="noopener">this data page</a>, select all the text on it, copy it, and paste it below.</p>
+<textarea id="pdata" class="nd" spellcheck="false" placeholder="Paste the data here"></textarea>
 <div class="row"><button class="primary" id="papply" type="button">Use pasted data</button></div>
 </div>
 <p class="hint" id="steamnote">Paste a Steam store link for new or upcoming games, since name search can miss them. Steam does not list PC requirements for every game, so check them before posting.</p>
-<details><summary>Steam setup</summary>
+<p class="hint" id="gognote" hidden>GOG links work from any source setting. Check the requirements and score before posting.</p>
+<details><summary>Steam and GOG setup (_redirects file)</summary>
 <p class="hint"><b>_redirects</b></p>
-<textarea class="nd" readonly rows="4" spellcheck="false">/steam-proxy/*   https://store.steampowered.com/:splat   200
+<textarea class="nd" readonly rows="7" spellcheck="false">/steam-proxy/*   https://store.steampowered.com/:splat   200
 /steam-cdn/*     https://cdn.akamai.steamstatic.com/:splat   200
-/steam-shared/*  https://shared.akamai.steamstatic.com/:splat   200</textarea>
+/steam-shared/*  https://shared.akamai.steamstatic.com/:splat   200
+/gog-api/*       https://api.gog.com/:splat   200
+/gog-catalog/*   https://catalog.gog.com/:splat   200
+/gog-img/*       https://images.gog-statics.com/:splat   200</textarea>
 </details>
 <p class="hint" id="rawgnote" hidden>Game data by <a href="https://rawg.io/" target="_blank" rel="noopener">RAWG</a>. Get a free key at <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">rawg.io/apidocs</a>. A Steam link works in this box too.</p>
 </div>
@@ -133,6 +137,8 @@ details textarea{margin-top:8px;min-height:300px;font-family:ui-monospace,Menlo,
 <label>Score label<input id="slab" value="Metacritic"></label>
 <label class="wide">Footer line<input id="foot" value="Games bring people together"></label>
 <label class="wide">Artwork image<input id="img" type="file" accept="image/*"></label>
+<label class="wide">Or an artwork image link (or copy an image and press Ctrl+V)<input id="imurl" class="nd" type="url" placeholder="Paste a copied image address" autocomplete="off"></label>
+<div class="wide"><button id="imgo" type="button">Use image link</button><p class="hint" id="imst" role="status"></p></div>
 <label>Zoom<input id="zoom" type="range" min="1" max="3" step="0.01" value="1"></label>
 <label>Move left / right<input id="px" type="range" min="-1" max="1" step="0.01" value="0"></label>
 <label>Move up / down<input id="py" type="range" min="-1" max="1" step="0.01" value="0"></label>
@@ -149,7 +155,7 @@ details textarea{margin-top:8px;min-height:300px;font-family:ui-monospace,Menlo,
 <label>Accent colour<input id="accent" type="color" value="#22e5ff"></label>
 <label>Second colour<input id="accent2" type="color" value="#8a5cff"></label>
 <label class="wide">Add your own fonts (.ttf .otf .woff .woff2)<input id="ff" type="file" accept=".ttf,.otf,.woff,.woff2" multiple></label>
-<div class="wide"><button id="ffc" type="button">Remove my saved fonts</button><p class="hint" id="fmsg">Fonts you add are saved in this browser only, and are shared with the movie poster tool if it is on the same site. To give the whole team the same fonts, list them in HOSTED_FONTS at the top of the script.</p></div>
+<div class="wide"><button id="ffc" type="button">Remove my saved fonts</button><p class="hint" id="fmsg"></p></div>
 </div>
 </fieldset>
 
@@ -397,6 +403,7 @@ function draw(){
 document.querySelectorAll('input:not([type=file]):not(.nd),textarea:not(.nd),select').forEach(e=>e.addEventListener('input',()=>{draw();capAuto()}));
 $('img').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
+  artJob++;
   const im=new Image();im.onload=()=>{art=im;draw()};im.src=URL.createObjectURL(f);
 });
 // ---- System requirements card ----
@@ -519,15 +526,16 @@ try{$('key').value=localStorage.getItem('rawgk')||RAWG_KEY}catch(e){$('key').val
 const st=t=>$('st').textContent=t;
 function tab(a){$('auto').hidden=!a;$('tm').classList.toggle('on',!a);$('ta').classList.toggle('on',!!a)}
 $('tm').onclick=()=>tab(0);$('ta').onclick=()=>tab(1);
-function srcUi(){const r=$('src').value=='rawg';$('keyrow').hidden=!r;$('rawgnote').hidden=!r;$('steamnote').hidden=r}
+function srcUi(){const s=$('src').value,r=s=='rawg';$('keyrow').hidden=!r;$('rawgnote').hidden=!r;$('steamnote').hidden=s!='steam';$('gognote').hidden=s!='gog'}
 $('src').addEventListener('change',srcUi);srcUi();
 
-// Steam's store API blocks browsers (no CORS), so the page tries, in order:
+// Store APIs may block browsers (CORS), so the page tries, in order:
 // 1. a same-site rewrite from the _redirects file (best, works with drag-and-drop Netlify deploys)
 // 2. the optional Netlify function in netlify/functions/steam.js
 // 3. a direct call, then free public relays (slower and less reliable)
+const PROXY=[[STEAM,'/steam-proxy'],['https://api.gog.com','/gog-api'],['https://catalog.gog.com','/gog-catalog']];
 const RELAYS=[
- {u:u=>u.replace(STEAM,'/steam-proxy')},
+ {u:u=>PROXY.reduce((s,[a,b])=>s.replace(a,b),u)},
  {u:u=>'/.netlify/functions/steam?u='+encodeURIComponent(u)},
  {u:u=>u},
  {u:u=>'https://api.allorigins.win/get?url='+encodeURIComponent(u),wrap:true},
@@ -541,14 +549,14 @@ async function steamJson(url){
   for(const i of order){
     const R=RELAYS[i];
     try{
-      const r=await fetchT(R.u(url),i>=3?8000:4000);if(!r.ok)continue;
+      const r=await fetchT(R.u(url),i==0?10000:i>=3?8000:4000);if(!r.ok)continue;
       let j=JSON.parse(await r.text());if(R.wrap)j=JSON.parse(j.contents);
       if(j&&typeof j=='object'){relayOk=i;return j}
     }catch(e){}
   }
-  const err=new Error('Could not reach Steam from this page.');err.unreachable=true;throw err;
+  const err=new Error('Could not reach '+(url.startsWith(STEAM)?'Steam':'GOG')+' from this page.');err.unreachable=true;throw err;
 }
-const IMGMAP=[['https://cdn.akamai.steamstatic.com/','/steam-cdn/'],['https://shared.akamai.steamstatic.com/','/steam-shared/']];
+const IMGMAP=[['https://cdn.akamai.steamstatic.com/','/steam-cdn/'],['https://shared.akamai.steamstatic.com/','/steam-shared/'],['https://images.gog-statics.com/','/gog-img/']];
 function htmlText(h){
   const d=new DOMParser().parseFromString(String(h||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/li>/gi,'\n'),'text/html');
   return d.body.textContent||'';
@@ -570,32 +578,79 @@ function addResult(img,label,fn){
 }
 $('go').onclick=async()=>{try{
   const v=$('q').value.trim();if(!v){st('Type a game name or paste a Steam link.');return}
+  const gid=v.match(/(?:gogdb\.org\/product|api\.gog\.com\/(?:v2\/games|products))\/(\d+)/i);
+  if(gid)return pickGog(gid[1]);
+  const gs=v.match(/gog\.com\/(?:[a-z-]+\/){0,2}(?:game|movie)\/([\w-]+)/i);
+  if(gs)return await gogFromSlug(gs[1]);
   const m=v.match(/(?:app|apps)\/(\d+)/)||v.match(/^(\d{2,})$/);
-  if(m)return pickSteam(m[1]);
+  if(m)return $('src').value=='gog'&&!/app/.test(v)?pickGog(m[1]):pickSteam(m[1]);
   st('Searching…');$('res').innerHTML='';$('bds').innerHTML='';
   if($('src').value=='steam'){
     const d=await steamJson(`${STEAM}/api/storesearch/?term=${encodeURIComponent(v)}&l=english&cc=us`);
     const items=(d.items||[]).slice(0,10);
     items.forEach(x=>addResult(x.tiny_image,x.name,()=>pickSteam(x.id)));
     st(items.length?'Pick a game.':'No results. Try pasting the Steam link instead.');
+  }else if($('src').value=='gog'){
+    const items=await gogSearch(v);
+    items.forEach(addGog);
+    st(items.length?'Pick a game.':'No results on GOG.');
   }else{
     const d=await rawg('/games',{search:v,page_size:10});
     d.results.forEach(x=>addResult(x.background_image?thumb(x.background_image):'',`${x.name} (${(x.released||'').slice(0,4)||'n/a'})`,()=>pickRawg(x)));
     st(d.results.length?'Pick a game.':'No results.');
   }
-}catch(e){st(e.unreachable?'Name search needs a route to Steam, and none worked. Paste the game\'s Steam link instead.':e.message)}};
+}catch(e){st(e.unreachable?'Name search could not reach the store. Paste the game\'s Steam link instead, or add the setup lines below the page.':e.message)}};
 $('q').addEventListener('keydown',e=>{if(e.key=='Enter')$('go').click()});
 
-function setArt(url){
-  st('Loading artwork…');
-  const mp=IMGMAP.find(([a])=>url.startsWith(a)),tries=[...(mp?[url.replace(mp[0],mp[1])]:[]),url,'https://wsrv.nl/?url='+encodeURIComponent(url.replace(/^https?:\/\//,''))+'&w=1920&output=jpg'];
+function setArt(url,say=st){
+  say('Loading artwork…');
+  const mp=IMGMAP.find(([a])=>url.startsWith(a)),tries=[...(mp?[url.replace(mp[0],mp[1])]:[]),url];
+  if(/^https?:/i.test(url))tries.push('https://wsrv.nl/?url='+encodeURIComponent(url.replace(/^https?:\/\//i,''))+'&w=1920&output=jpg');
+  const job=++artJob;
   (function next(i){
-    if(i>=tries.length){st('Artwork could not be loaded. Try another one, or save the image and upload it.');return}
+    if(job!=artJob)return;
+    if(i>=tries.length){say('That artwork could not be loaded. Use an image address (not a page link), or save the image and upload it.');return}
     const im=new Image();im.crossOrigin='anonymous';
-    im.onload=()=>{art=im;$('zoom').value=1;$('px').value=0;$('py').value=0;draw();st('Ready. Edit any field, then download.')};
+    im.onload=()=>{if(job!=artJob)return;art=im;$('zoom').value=1;$('px').value=0;$('py').value=0;draw();say('Ready. Edit any field, then download.')};
     im.onerror=()=>next(i+1);im.src=tries[i];
   })(0);
 }
+
+// ---- artwork from a copied link or copied image ----
+let artJob=0;
+const imSay=t=>$('imst').textContent=t;
+function cleanImgUrl(v){
+  v=String(v||'').trim().replace(/^<|>$/g,'');
+  if(/^data:image\//i.test(v))return v;
+  if(/^\/\//.test(v))v='https:'+v;
+  try{
+    const u=new URL(v);if(!/^https?:$/.test(u.protocol))return '';
+    // Google and Bing result links wrap the real image address
+    const inner=u.searchParams.get('imgurl')||u.searchParams.get('mediaurl');
+    return inner&&/^https?:/i.test(inner)?inner:u.href;
+  }catch(e){return ''}
+}
+function useImgLink(v){
+  const u=cleanImgUrl(v);
+  if(!u){imSay('That is not an image link. It should start with https://');return}
+  $('img').value='';setArt(u,imSay);
+}
+function useImgFile(f){
+  const job=++artJob,url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{if(job!=artJob)return;art=im;$('zoom').value=1;$('px').value=0;$('py').value=0;draw();imSay('Artwork added.')};
+  im.onerror=()=>imSay('That image could not be read.');im.src=url;
+}
+$('imgo').onclick=()=>useImgLink($('imurl').value);
+$('imurl').addEventListener('keydown',e=>{if(e.key=='Enter')useImgLink($('imurl').value)});
+document.addEventListener('paste',e=>{
+  const d=e.clipboardData;if(!d)return;
+  const t=e.target,typing=t.matches&&t.matches('input,textarea'),text=d.getData('text/plain').trim();
+  const file=[...d.files].find(f=>f.type.startsWith('image/'));
+  if(file&&(!typing||t.id=='imurl'||!text)){e.preventDefault();useImgFile(file);return}
+  if(!text||(typing&&t.id!='imurl'))return;
+  if(cleanImgUrl(text)){e.preventDefault();$('imurl').value=text;useImgLink(text)}
+});
+
 function renderArt(list){
   $('bds').innerHTML='';const seen=new Set();
   const L=list.filter(a=>a.full&&!seen.has(a.full)&&seen.add(a.full)).slice(0,12);
@@ -639,13 +694,20 @@ async function pickSteam(id){try{
   st('Loading from Steam… (trying the available routes)');$('res').innerHTML='';$('paste').hidden=true;
   await applySteam(id,await steamJson(detailUrl(id)),true);
 }catch(e){
-  if(e.unreachable){pasteId=id;$('plink').href=detailUrl(id);$('paste').hidden=false;st(e.message+' Use the paste box below, or see the setup note under the page.')}
+  if(e.unreachable){pasteId=id;showPaste('Steam',detailUrl(id),e.message)}
   else st(e.message);
 }}
 $('papply').onclick=async()=>{try{
   const j=JSON.parse($('pdata').value.trim());
-  await applySteam(pasteId,j,false);$('paste').hidden=true;$('pdata').value='';
-}catch(e){st('That text is not valid Steam data. Copy everything on the page, from the first { to the last }.')}};
+  if(j&&Array.isArray(j.products)){   // GOG search data: step 1 of 2
+    const hit=gogMatch(gogKeep(j),pendingSlug);$('pdata').value='';
+    if(!hit){$('paste').hidden=true;$('res').innerHTML='';j.products.slice(0,10).forEach(addGog);st('Pick the right game.');return}
+    return pickGog(hit.id);
+  }
+  if(j&&j._embedded)applyGog(j,gogSeen[j._embedded.product&&j._embedded.product.id]);
+  else await applySteam(pasteId,j,false);
+  $('paste').hidden=true;$('pdata').value='';
+}catch(e){st('That text is not valid store data. Copy everything on the page, from the first { to the last }.')}};
 async function applySteam(id,j,withReviews){try{
   const e=(j&&j[id])||Object.values(j||{})[0];if(!e||!e.success)throw new Error('Steam has no store data for app '+id+'.');
   const d=e.data;
@@ -700,6 +762,123 @@ async function pickRawg(x){try{
   renderArt([d.background_image,d.background_image_additional,...(sh.results||[]).map(s=>s.image)].filter(Boolean).map(u=>({full:u,thumb:thumb(u)})));
   if(!(pc&&(rq.minimum||rq.recommended)))setTimeout(()=>{$('st').textContent+=' RAWG has no PC requirements for this game, so fill them in below.'},60);
 }catch(e){st(e.message)}}
+
+// ---- GOG ----
+const GOG_API='https://api.gog.com',GOG_CAT='https://catalog.gog.com/v1/catalog';
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const gogImg=(h,f)=>{if(!h)return '';h=h.startsWith('//')?'https:'+h:h;return f?h.replace('{formatter}',f):h.replace(/_?\{formatter\}/,'')};
+const gogSeen={};   // catalog entries by id (genres and user rating live there)
+const gogSearchUrl=q=>`${GOG_CAT}?limit=20&query=${encodeURIComponent('like:'+q)}&order=desc:score&productType=in:game,pack,dlc&countryCode=US&locale=en-US&currencyCode=USD`;
+function gogKeep(d){const l=(d&&d.products)||[];l.forEach(p=>gogSeen[p.id]=p);return l}
+async function gogSearch(q){
+  const d=await steamJson(gogSearchUrl(q));
+  if(!Array.isArray(d.products))throw new Error('GOG search did not answer. Try again.');
+  return gogKeep(d);
+}
+function addGog(p){addResult(p.coverHorizontal||'',`${p.title} (${(p.releaseDate||'').slice(0,4)||'n/a'})`,()=>pickGog(p.id))}
+const gogMatch=(list,slug)=>list.find(p=>norm(p.slug)==norm(slug)||norm(String(p.storeLink||'').split('/').pop())==norm(slug));
+let pendingSlug='';
+async function gogFromSlug(slug){
+  st('Finding the game on GOG…');$('res').innerHTML='';$('bds').innerHTML='';$('paste').hidden=true;pendingSlug=slug;
+  const words=slug.split(/[_-]+/).filter(Boolean);
+  let list=[];
+  try{
+    // the link name can carry extra words, so shorten the search until it matches
+    for(let n=words.length;n>0&&n>words.length-4;n--){
+      const l=await gogSearch(words.slice(0,n).join(' '));
+      const hit=gogMatch(l,slug);if(hit)return pickGog(hit.id);
+      if(!list.length)list=l;
+    }
+  }catch(e){
+    if(!e.unreachable)throw e;
+    return showPaste('GOG',gogSearchUrl(words.join(' ')),e.message);
+  }
+  list.slice(0,10).forEach(addGog);
+  st(list.length?'No exact match for that link. Pick the right one.':'GOG has no result for that link. Try the game name with GOG as the source.');
+}
+// say why the automatic route failed, so it can be fixed
+async function whyBlocked(who){
+  if(location.protocol=='file:')return '.';
+  const path=who=='GOG'?'/gog-api/v2/games/1647578165':'/steam-proxy/api/appdetails?appids=620';
+  try{
+    const r=await fetchT(path,12000);
+    if(r.status==404)return `This site has no ${path.split('/')[1]} rule. Add the setup lines to _redirects and deploy again.`;
+    const t=(await r.text()).trim();
+    if(t.startsWith('<'))return `The ${path.split('/')[1]} address returned a web page (status ${r.status}), not data. Check the _redirects lines and their order.`;
+    return `The ${path.split('/')[1]} address answered with status ${r.status}.`;
+  }catch(e){return `The ${path.split('/')[1]} address did not answer.`}
+}
+function showPaste(who,url,msg){
+  whyBlocked(who).then(w=>{if(!$('paste').hidden)$('st').textContent+=' '+w});
+  $('pwho').textContent=who;$('plink').href=url;$('paste').hidden=false;
+  st(msg+' Use the paste box below,');
+}
+async function pickGog(id){
+  const url=`${GOG_API}/v2/games/${id}?locale=en-US`;
+  try{
+    st('Loading from GOG…');$('res').innerHTML='';$('paste').hidden=true;
+    const d=await steamJson(url);
+    let c=gogSeen[id];
+    if(!c&&d._embedded&&d._embedded.product){
+      try{await gogSearch(d._embedded.product.title);c=gogSeen[id]}catch(e){}
+    }
+    applyGog(d,c);
+  }catch(e){
+    if(e.unreachable)showPaste('GOG',url,e.message);else st(e.message);
+  }
+}
+function gogDate(s){
+  const m=String(s||'').match(/^(\d{4})-(\d\d)-(\d\d)/);
+  // GOG uses these dates as "unknown"
+  if(!m||+m[1]<1970||m[0]=='1991-12-25'||m[0]=='2000-12-31')return '';
+  return `${+m[3]} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m[2]-1]}, ${m[1]}`;
+}
+function gogReqs(sys,type){
+  const out={},block=((sys&&sys.systemRequirements)||[]).find(r=>r.type==type);
+  const MAP={system:'os',os:'os',processor:'cpu',memory:'ram',graphics:'gpu',directx:'dx',storage:'disk',other:'note',notes:'note',additionalnotes:'note'};
+  ((block&&block.requirements)||[]).forEach(r=>{
+    const k=MAP[norm(r.id)]||MAP[norm(r.name)];
+    const v=htmlText(r.description).replace(/\s+/g,' ').trim();
+    if(k&&v&&!out[k])out[k]=v;
+  });
+  return out;
+}
+function applyGog(d,c){
+  const e=d&&d._embedded,p=e&&e.product;
+  if(!p)throw new Error('GOG has no store data for that product.');
+  c=c||{};const L=d._links||{};
+  const names=a=>(a||[]).map(x=>typeof x=='string'?x:x&&x.name).filter(Boolean);
+  const oses=e.supportedOperatingSystems||[],has=n=>oses.some(o=>o.operatingSystem&&o.operatingSystem.name==n);
+  $('title').value=p.title.replace(/[™®©]/g,'');
+  $('type').value=e.productType=='DLC'?'DLC':d.inDevelopment&&d.inDevelopment.active?'Early Access':'Game';
+  $('year').value=gogDate(p.globalReleaseDate)||gogDate(p.gogReleaseDate);
+  const genres=names(c.genres);
+  $('gen').value=(genres.length?genres:names(e.tags).slice(0,4)).join(', ');
+  $('plat').value=[has('windows')&&'PC',has('osx')&&'macOS',has('linux')&&'Linux'].filter(Boolean).join(', ')||'PC';
+  $('dev').value=names(e.developers).slice(0,2).join(', ');
+  $('pub').value=e.publisher&&e.publisher.name||names(c.publishers).slice(0,2).join(', ');
+  const text=String(d.overview||d.description||'').replace(/<\/(p|h\d|div)>/gi,'\n\n');
+  $('syn').value=shortDesc(htmlText(text));$('tag').value='';
+  const feats=names(e.features);
+  $('modes').value=['Single-player','Multi-player','Co-op','Overlay multiplayer'].filter(m=>feats.includes(m)).map(m=>m=='Overlay multiplayer'?'Online multiplayer':m).join(', ');
+  const langs=[...new Set((e.localizations||[]).map(l=>l._embedded&&l._embedded.language&&l._embedded.language.name).filter(Boolean))].sort((a,b)=>(b=='English')-(a=='English'));
+  $('lang').value=langs.slice(0,5).join(', ')+(langs.length>5?' +'+(langs.length-5)+' more':'');
+  const esrb=e.esrbRating&&e.esrbRating.category&&e.esrbRating.category.name,pegi=e.pegiRating&&e.pegiRating.ageRating;
+  $('cert').value=esrb||(pegi?pegi+'+':'NR');
+  // GOG user rating is stored out of 50
+  if(c.reviewsRating>0){$('score').value=Math.min(100,c.reviewsRating*2);$('slab').value='GOG users'}
+  else{$('score').value='';$('slab').value=''}
+  const win=oses.find(o=>o.operatingSystem&&o.operatingSystem.name=='windows');
+  const mn=gogReqs(win,'minimum'),rc=gogReqs(win,'recommended');
+  setReqs(mn,rc);
+  if(!$('size').value&&d.size>0)$('size').value=d.size>=1024?+(d.size/1024).toFixed(1)+' GB':d.size+' MB';
+  $('ver').value='';
+  draw();capDirty=false;capAuto();
+  const href=k=>gogImg(L[k]&&L[k].href);
+  const shots=(e.screenshots||[]).map(s=>{const l=(s._links&&s._links.self)||{},fs=l.formatters||[],f=fs.find(x=>/748$/.test(x))||fs[0];return {full:gogImg(l.href),thumb:f?gogImg(l.href,f):''}});
+  renderArt([{full:href('galaxyBackgroundImage')},{full:href('backgroundImage')},...shots,{full:c.coverHorizontal},{full:href('boxArtImage')}]);
+  if(!Object.keys(mn).length&&!Object.keys(rc).length)setTimeout(()=>{$('st').textContent+=' GOG lists no PC requirements for this game, so fill them in below.'},60);
+}
 
 // ---- Telegram text ----
 let capDirty=false;
