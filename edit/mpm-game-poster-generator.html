@@ -293,7 +293,7 @@ function draw(){
   ctx.fillStyle=BG;ctx.fillRect(0,0,W,H);
 
   // artwork on the right, soft top and bottom shading
-  const FULL=$('fit').value==='full',AX=FULL?740:520;
+  const FULL=$('fit').value==='full',AX=FULL?0:520;
   if(art){ctx.save();ctx.beginPath();ctx.rect(AX,0,W-AX,H);ctx.clip();artFit(art,AX,0,W-AX,H,z,ox,oy);ctx.restore()}
   else placeholder(AX,acc,vio);
   let g=ctx.createLinearGradient(0,H-300,0,H);g.addColorStop(0,'rgba(4,6,15,0)');g.addColorStop(1,'rgba(4,6,15,.8)');ctx.fillStyle=g;ctx.fillRect(AX,H-300,W-AX,300);
@@ -301,7 +301,7 @@ function draw(){
 
   // left info panel with a chamfered edge
   const P=[[0,0],[930,0],[975,45],[975,H-45],[930,H],[0,H]];
-  g=ctx.createLinearGradient(0,0,975,0);g.addColorStop(0,'rgba(4,6,15,.98)');if(FULL){g.addColorStop(.45,'rgba(4,6,15,.9)');g.addColorStop(.77,'rgba(4,6,15,.3)');g.addColorStop(1,'rgba(4,6,15,0)')}else{g.addColorStop(.62,'rgba(4,6,15,.93)');g.addColorStop(1,'rgba(4,6,15,.30)')}
+  g=ctx.createLinearGradient(0,0,975,0);if(!FULL)g.addColorStop(0,'rgba(4,6,15,.98)');if(FULL){g.addColorStop(0,'rgba(4,6,15,.9)');g.addColorStop(.5,'rgba(4,6,15,.62)');g.addColorStop(.85,'rgba(4,6,15,.12)');g.addColorStop(1,'rgba(4,6,15,0)')}else{g.addColorStop(.62,'rgba(4,6,15,.93)');g.addColorStop(1,'rgba(4,6,15,.30)')}
   poly(P);ctx.fillStyle=g;ctx.fill();
   ctx.save();poly(P);ctx.clip();
   g=ctx.createRadialGradient(0,H,0,0,H,620);g.addColorStop(0,rgba(vio,.28));g.addColorStop(1,rgba(vio,0));ctx.fillStyle=g;ctx.fillRect(0,0,975,H);
