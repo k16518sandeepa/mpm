@@ -139,6 +139,7 @@ details textarea{margin-top:8px;min-height:300px;font-family:ui-monospace,Menlo,
 <label class="wide">Artwork image<input id="img" type="file" accept="image/*"></label>
 <label class="wide">Or an artwork image link (or copy an image and press Ctrl+V)<input id="imurl" class="nd" type="url" placeholder="Paste a copied image address" autocomplete="off"></label>
 <div class="wide"><button id="imgo" type="button">Use image link</button><p class="hint" id="imst" role="status"></p></div>
+<label>Artwork fit<select id="fit"><option value="full">Full image (no cropping)</option><option value="fill">Fill (crops edges)</option></select></label>
 <label>Zoom<input id="zoom" type="range" min="1" max="3" step="0.01" value="1"></label>
 <label>Move left / right<input id="px" type="range" min="-1" max="1" step="0.01" value="0"></label>
 <label>Move up / down<input id="py" type="range" min="-1" max="1" step="0.01" value="0"></label>
@@ -254,6 +255,15 @@ function cover(img,x,y,w,h,z,ox,oy){
   const s=Math.max(w/img.width,h/img.height)*z,iw=img.width*s,ih=img.height*s;
   ctx.drawImage(img,x+(w-iw)/2+ox*(iw-w)/2,y+(h-ih)/2+oy*(ih-h)/2,iw,ih);
 }
+function artFit(img,x,y,w,h,z,ox,oy){
+  if($('fit').value!=='full'){cover(img,x,y,w,h,z,ox,oy);return}
+  const k=Math.max(w/img.width,h/img.height);
+  ctx.save();ctx.filter='blur(28px) brightness(.5)';
+  ctx.drawImage(img,x+(w-img.width*k)/2,y+(h-img.height*k)/2,img.width*k,img.height*k);ctx.restore();
+  ctx.filter='none';
+  const s=Math.min(w/img.width,h/img.height)*z,iw=img.width*s,ih=img.height*s;
+  ctx.drawImage(img,x+(w-iw)/2+ox*(iw-w)/2,y+(h-ih)/2+oy*(ih-h)/2,iw,ih);
+}
 function wrap(t,maxW,maxLines){
   const words=t.split(/\s+/).filter(Boolean),lines=[];let cur='';
   for(const w of words){const test=cur?cur+' '+w:w;if(ctx.measureText(test).width>maxW&&cur){lines.push(cur);cur=w}else cur=test}
@@ -283,15 +293,15 @@ function draw(){
   ctx.fillStyle=BG;ctx.fillRect(0,0,W,H);
 
   // artwork on the right, soft top and bottom shading
-  const AX=520;
-  if(art){ctx.save();ctx.beginPath();ctx.rect(AX,0,W-AX,H);ctx.clip();cover(art,AX,0,W-AX,H,z,ox,oy);ctx.restore()}
+  const FULL=$('fit').value==='full',AX=FULL?740:520;
+  if(art){ctx.save();ctx.beginPath();ctx.rect(AX,0,W-AX,H);ctx.clip();artFit(art,AX,0,W-AX,H,z,ox,oy);ctx.restore()}
   else placeholder(AX,acc,vio);
   let g=ctx.createLinearGradient(0,H-300,0,H);g.addColorStop(0,'rgba(4,6,15,0)');g.addColorStop(1,'rgba(4,6,15,.8)');ctx.fillStyle=g;ctx.fillRect(AX,H-300,W-AX,300);
   g=ctx.createLinearGradient(0,0,0,170);g.addColorStop(0,'rgba(4,6,15,.55)');g.addColorStop(1,'rgba(4,6,15,0)');ctx.fillStyle=g;ctx.fillRect(AX,0,W-AX,170);
 
   // left info panel with a chamfered edge
   const P=[[0,0],[930,0],[975,45],[975,H-45],[930,H],[0,H]];
-  g=ctx.createLinearGradient(0,0,975,0);g.addColorStop(0,'rgba(4,6,15,.98)');g.addColorStop(.62,'rgba(4,6,15,.93)');g.addColorStop(1,'rgba(4,6,15,.30)');
+  g=ctx.createLinearGradient(0,0,975,0);g.addColorStop(0,'rgba(4,6,15,.98)');if(FULL){g.addColorStop(.45,'rgba(4,6,15,.9)');g.addColorStop(.77,'rgba(4,6,15,.3)');g.addColorStop(1,'rgba(4,6,15,0)')}else{g.addColorStop(.62,'rgba(4,6,15,.93)');g.addColorStop(1,'rgba(4,6,15,.30)')}
   poly(P);ctx.fillStyle=g;ctx.fill();
   ctx.save();poly(P);ctx.clip();
   g=ctx.createRadialGradient(0,H,0,0,H,620);g.addColorStop(0,rgba(vio,.28));g.addColorStop(1,rgba(vio,0));ctx.fillStyle=g;ctx.fillRect(0,0,975,H);
@@ -445,7 +455,7 @@ function drawSpecs(){
 
     // game thumbnail
     chamfer(60,60,340,170,18);ctx.save();ctx.clip();
-    if(art)cover(art,60,60,340,170,1,0,0);
+    if(art){ctx.save();ctx.beginPath();ctx.rect(60,60,340,170);ctx.clip();artFit(art,60,60,340,170,1,0,0);ctx.restore()}
     else{const tg=ctx.createLinearGradient(60,60,400,230);tg.addColorStop(0,'#0a1230');tg.addColorStop(1,rgba(acc,.6));ctx.fillStyle=tg;ctx.fillRect(60,60,340,170)}
     ctx.restore();chamfer(60,60,340,170,18);ctx.strokeStyle=acc;ctx.lineWidth=3;ctx.stroke();
 
